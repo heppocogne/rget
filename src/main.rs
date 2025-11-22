@@ -10,13 +10,15 @@ use url::Url;
 struct Args {
     #[arg(short = 'o', long = "output-file")]
     output_file: Option<String>,
+    #[arg(short = 'b', long = "binary")]
+    binary: bool,
     url: String,
 }
 
 #[tokio::main]
 async fn main() {
     let cli = Args::parse();
-    match download(cli.url, cli.output_file).await {
+    match download(cli.url, cli.binary, cli.output_file).await {
         Ok(_) => {}
         Err(err) => {
             eprint!("{:?}", err)
@@ -26,6 +28,7 @@ async fn main() {
 
 async fn download(
     target: String,
+    binary: bool,
     output_file: Option<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let url = Url::parse(&target)?;
@@ -34,9 +37,9 @@ async fn download(
         .build()?;
     let response = client.get(url).send().await?;
     let status = response.status();
-    let body = response.text().await?;
 
     if 400 <= status.as_u16() {
+        let body = response.text().await?;
         eprintln!("{}", body);
         let msg = format!("Error code: {}", status.as_u16());
         return Err(msg.into());
@@ -44,8 +47,15 @@ async fn download(
 
     if let Some(path) = output_file {
         let mut file = File::create(PathBuf::from(path))?;
-        write!(file, "{}", body)?;
+        if binary {
+            let bytes = response.bytes().await?;
+            return file.write_all(bytes.as_ref()).map_err(Into::into);
+        } else {
+            let body = response.text().await?;
+            write!(file, "{}", body)?;
+        }
     } else {
+        let body = response.text().await?;
         println!("{}", body);
     }
 
