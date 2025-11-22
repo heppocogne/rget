@@ -29,16 +29,18 @@ async fn download(
     output_file: Option<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let url = Url::parse(&target)?;
-    let client = Client::new();
-    let response = client.get(url).send().await;
-    if response.is_ok() {
-        let body = response.unwrap().text().await;
-        if output_file.is_none() {
-            println!("{:?}\n", body);
-        } else {
-            let mut file = File::create(PathBuf::from(output_file.unwrap()))?;
-            return write!(file, "{:?}", body).map_err(Into::into);
-        }
+    let client = Client::builder()
+        .user_agent("rget@".to_owned() + env!("CARGO_PKG_VERSION"))
+        .build()?;
+    let response = client.get(url).send().await?;
+    let body = response.text().await?;
+
+    if let Some(path) = output_file {
+        let mut file = File::create(PathBuf::from(path))?;
+        write!(file, "{}", body)?;
+    } else {
+        println!("{}", body);
     }
+
     Ok(())
 }
