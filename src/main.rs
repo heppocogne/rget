@@ -33,7 +33,14 @@ async fn download(
         .user_agent("rget@".to_owned() + env!("CARGO_PKG_VERSION"))
         .build()?;
     let response = client.get(url).send().await?;
+    let status = response.status();
     let body = response.text().await?;
+
+    if 400 <= status.as_u16() {
+        eprintln!("{}", body);
+        let msg = format!("Error code: {}", status.as_u16());
+        return Err(msg.into());
+    }
 
     if let Some(path) = output_file {
         let mut file = File::create(PathBuf::from(path))?;
